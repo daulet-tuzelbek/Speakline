@@ -7,6 +7,7 @@ const os = require('node:os'), path = require('node:path');
 process.env.DB_PATH = path.join(os.tmpdir(), 'speakline-test-' + Date.now() + '.db');
 process.env.PADDLE_WEBHOOK_SECRET = 'whsec_test';
 process.env.DEV_ECHO_CODES = '1';
+process.env.ADMIN_KEY = 'admin_test_key';
 process.env.APP_ORIGIN = 'http://localhost:8080';
 process.env.STATIC_DIR = path.join(__dirname, '..', '..');
 process.env.PRICE_WEEK = 'pri_week'; process.env.PRICE_PACK = 'pri_pack'; process.env.PRICE_PRO = 'pri_pro';
@@ -96,4 +97,13 @@ test('serves the app but never server files or secrets', async () => {
   assert.equal((await fetch(base + '/terms.html')).status, 200);
   for (const p of ['/server/server.js', '/server/.env.example', '/.git/config', '/server/package.json', '/%2e%2e/etc/passwd', '/..%2fserver%2fserver.js'])
     assert.notEqual((await fetch(base + p)).status, 200, p);
+});
+
+test('stats needs the admin key in a header, not in the URL', async () => {
+  assert.equal((await call('GET', '/api/stats')).status, 401);
+  assert.equal((await call('GET', '/api/stats?key=admin_test_key')).status, 401, 'key in the URL is ignored');
+  assert.equal((await call('GET', '/api/stats', undefined, null, { 'X-Admin-Key': 'wrong' })).status, 401);
+  const r = await call('GET', '/api/stats', undefined, null, { 'X-Admin-Key': 'admin_test_key' });
+  assert.equal(r.status, 200);
+  assert.ok(Array.isArray((await r.json()).funnel));
 });
