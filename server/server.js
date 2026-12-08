@@ -320,8 +320,16 @@ async function events(req, res) {
   q('INSERT INTO events (ts, anon_id, user_id, name, props) VALUES (?, ?, ?, ?, ?)').run(now(), anon, u ? u.id : null, name, props);
   send(res, 204);
 }
+// Admin key comes in a header, never in the URL (URLs end up in server and proxy logs and browser history).
+function adminOk(req) {
+  if (!CFG.adminKey) return false;
+  const got = String(req.headers['x-admin-key'] || '');
+  const a = crypto.createHash('sha256').update(got).digest();
+  const b = crypto.createHash('sha256').update(CFG.adminKey).digest();
+  return crypto.timingSafeEqual(a, b);
+}
 function stats(req, res, url) {
-  if (!CFG.adminKey || url.searchParams.get('key') !== CFG.adminKey) return send(res, 401, { error: 'no' });
+  if (!adminOk(req)) return send(res, 401, { error: 'no' });
   const since = now() - (+url.searchParams.get('days') || 30) * 864e5;
   const steps = ['app_open', 'onboarding_done', 'session_done', 'paywall_view', 'account_done', 'checkout_done'];
   const funnel = steps.map(n => ({ step: n, people: q('SELECT COUNT(DISTINCT anon_id) AS n FROM events WHERE name = ? AND ts > ?').get(n, since).n }));
